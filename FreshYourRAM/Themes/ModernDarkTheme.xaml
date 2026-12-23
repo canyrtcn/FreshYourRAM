@@ -192,7 +192,7 @@
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="#232938"/>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#4F86F766"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#664F86F7"/>
                             <Setter Property="Foreground" Value="{StaticResource AccentSoftBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -259,7 +259,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#4F86F799"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#994F86F7"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

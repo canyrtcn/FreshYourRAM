@@ -183,7 +183,7 @@
                                        Foreground="{StaticResource TextSecondaryBrush}"
                                        Margin="0,-2,0,5"/>
                             <Border Background="#1B2130"
-                                    BorderBrush="#4F86F744"
+                                    BorderBrush="#444F86F7"
                                     BorderThickness="1"
                                     CornerRadius="9"
                                     Padding="9,2"
@@ -400,7 +400,7 @@
                                                        DockPanel.Dock="Left"/>
 
                                             <Border Background="#1B2336"
-                                                    BorderBrush="#4F86F755"
+                                                    BorderBrush="#554F86F7"
                                                     BorderThickness="1"
                                                     CornerRadius="6"
                                                     Padding="5,1"
@@ -466,7 +466,7 @@
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsProtected}" Value="True">
                                                             <Setter Property="Background" Value="#1B2438"/>
-                                                            <Setter Property="BorderBrush" Value="#4F86F788"/>
+                                                            <Setter Property="BorderBrush" Value="#884F86F7"/>
                                                             <Setter Property="Foreground" Value="{StaticResource AccentSoftBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
