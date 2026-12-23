@@ -223,7 +223,7 @@
         </Setter>
     </Style>
 
-    <!-- Modern Fluent Toggle Switch (CheckBox) -->
+    <!-- Modern Fluent Toggle Switch (OS-independent smooth sliding animation) -->
     <Style x:Key="ModernToggleSwitchStyle" TargetType="CheckBox">
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
@@ -232,24 +232,73 @@
                 <ControlTemplate TargetType="CheckBox">
                     <Grid Width="40" Height="22">
                         <Border x:Name="Track"
-                                Background="#261B1B"
                                 BorderBrush="#3C2626"
                                 BorderThickness="1"
-                                CornerRadius="11"/>
+                                CornerRadius="11">
+                            <Border.Background>
+                                <SolidColorBrush x:Name="TrackBgBrush" Color="#261B1B"/>
+                            </Border.Background>
+                        </Border>
                         <Border x:Name="Thumb"
                                 Width="16" Height="16"
                                 CornerRadius="8"
-                                Background="#BDB5B5"
                                 HorizontalAlignment="Left"
-                                Margin="3,0,0,0"/>
+                                Margin="3,0,0,0">
+                            <Border.Background>
+                                <SolidColorBrush x:Name="ThumbBgBrush" Color="#BDB5B5"/>
+                            </Border.Background>
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="ThumbSlide" X="0"/>
+                            </Border.RenderTransform>
+                        </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Track" Property="Background" Value="{StaticResource AccentPrimaryBrush}"/>
                             <Setter TargetName="Track" Property="BorderBrush" Value="#FF4444"/>
-                            <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
-                            <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0"/>
-                            <Setter TargetName="Thumb" Property="Background" Value="#FFFFFF"/>
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="ThumbSlide"
+                                                         Storyboard.TargetProperty="X"
+                                                         To="18"
+                                                         Duration="0:0:0.16">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut"/>
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <ColorAnimation Storyboard.TargetName="TrackBgBrush"
+                                                        Storyboard.TargetProperty="Color"
+                                                        To="#DC1C1C"
+                                                        Duration="0:0:0.16"/>
+                                        <ColorAnimation Storyboard.TargetName="ThumbBgBrush"
+                                                        Storyboard.TargetProperty="Color"
+                                                        To="#FFFFFF"
+                                                        Duration="0:0:0.16"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="ThumbSlide"
+                                                         Storyboard.TargetProperty="X"
+                                                         To="0"
+                                                         Duration="0:0:0.16">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut"/>
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <ColorAnimation Storyboard.TargetName="TrackBgBrush"
+                                                        Storyboard.TargetProperty="Color"
+                                                        To="#261B1B"
+                                                        Duration="0:0:0.16"/>
+                                        <ColorAnimation Storyboard.TargetName="ThumbBgBrush"
+                                                        Storyboard.TargetProperty="Color"
+                                                        To="#BDB5B5"
+                                                        Duration="0:0:0.16"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Track" Property="Opacity" Value="0.92"/>

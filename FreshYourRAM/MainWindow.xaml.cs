@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using FreshYourRAM.Controls;
 using FreshYourRAM.Models;
@@ -97,6 +98,8 @@ public partial class MainWindow : Window
         PollOnceAndUpdateUi();
         MemorySparkline.RefreshVisual();
         UpdateIdleStatusBanner();
+        AnimateElementEntrance(RootContentGrid, slideDistance: 0, durationMs: 140);
+        MemoryGauge.ReplayIntroAnimation();
     }
 
     public void ForceClose()
@@ -423,6 +426,7 @@ public partial class MainWindow : Window
             FeedbackBanner.Background = new SolidColorBrush(Color.FromRgb(38, 16, 16));
             FeedbackBanner.BorderBrush = new SolidColorBrush(Color.FromArgb(135, 220, 28, 28));
             FeedbackBannerText.Foreground = (Brush)FindResource("AccentSoftBrush");
+            AnimateElementEntrance(FeedbackBanner, slideDistance: 4, durationMs: 180);
         }
         else
         {
@@ -631,6 +635,12 @@ public partial class MainWindow : Window
         AppsPanel.Visibility = TabAppsRadio.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = TabSettingsRadio.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
+        UIElement activePanel = TabOverviewRadio.IsChecked == true
+            ? OverviewPanel
+            : TabAppsRadio.IsChecked == true ? AppsPanel : SettingsPanel;
+
+        AnimateElementEntrance(activePanel, slideDistance: 7, durationMs: 170);
+
         if (AppsPanel.Visibility == Visibility.Visible)
         {
             await RefreshProcessListAsync();
@@ -638,6 +648,42 @@ public partial class MainWindow : Window
         else if (SettingsPanel.Visibility == Visibility.Visible)
         {
             UpdateStatsSummaryUi();
+        }
+    }
+
+    /// <summary>
+    /// Runs a lightweight WPF composition animation directly, completely independent of Windows OS animation settings.
+    /// </summary>
+    private static void AnimateElementEntrance(UIElement element, double slideDistance, int durationMs)
+    {
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        var fade = new DoubleAnimation
+        {
+            From = 0.0,
+            To = 1.0,
+            Duration = duration,
+            EasingFunction = ease
+        };
+        element.BeginAnimation(OpacityProperty, fade, HandoffBehavior.SnapshotAndReplace);
+
+        if (slideDistance > 0)
+        {
+            if (element.RenderTransform is not TranslateTransform tt)
+            {
+                tt = new TranslateTransform();
+                element.RenderTransform = tt;
+            }
+
+            var slide = new DoubleAnimation
+            {
+                From = slideDistance,
+                To = 0.0,
+                Duration = duration,
+                EasingFunction = ease
+            };
+            tt.BeginAnimation(TranslateTransform.YProperty, slide, HandoffBehavior.SnapshotAndReplace);
         }
     }
 

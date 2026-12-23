@@ -26,7 +26,7 @@
                       UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
 
-    <Grid Background="{StaticResource WindowBgBrush}">
+    <Grid x:Name="RootContentGrid" Background="{StaticResource WindowBgBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="46"/>
             <RowDefinition Height="Auto"/>

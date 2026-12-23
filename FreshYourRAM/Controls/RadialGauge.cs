@@ -14,6 +14,8 @@ public sealed class RadialGauge : Control
     private static readonly Pen InnerGuidePen = CreateFrozenPen(Color.FromArgb(18, 229, 26, 26), 1.0);
     private static readonly SolidColorBrush TipDotBrush = CreateFrozenBrush(Color.FromArgb(245, 255, 255, 255));
 
+    private bool _hasAnimatedInitial;
+
     public static readonly DependencyProperty PercentageProperty =
         DependencyProperty.Register(
             nameof(Percentage),
@@ -33,7 +35,14 @@ public sealed class RadialGauge : Control
             nameof(IsCleaning),
             typeof(bool),
             typeof(RadialGauge),
-            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender, OnIsCleaningChanged));
+
+    public static readonly DependencyProperty CleanPulseProperty =
+        DependencyProperty.Register(
+            nameof(CleanPulse),
+            typeof(double),
+            typeof(RadialGauge),
+            new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty StrokeThicknessProperty =
         DependencyProperty.Register(
@@ -60,10 +69,35 @@ public sealed class RadialGauge : Control
         set => SetValue(IsCleaningProperty, value);
     }
 
+    public double CleanPulse
+    {
+        get => (double)GetValue(CleanPulseProperty);
+        set => SetValue(CleanPulseProperty, value);
+    }
+
     public double StrokeThickness
     {
         get => (double)GetValue(StrokeThicknessProperty);
         set => SetValue(StrokeThicknessProperty, value);
+    }
+
+    public void ReplayIntroAnimation()
+    {
+        double target = Percentage;
+        if (target <= 0.2)
+        {
+            return;
+        }
+
+        _hasAnimatedInitial = true;
+        var anim = new DoubleAnimation
+        {
+            From = 0.0,
+            To = target,
+            Duration = TimeSpan.FromMilliseconds(560),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        BeginAnimation(AnimatedPercentageProperty, anim, HandoffBehavior.SnapshotAndReplace);
     }
 
     private static void OnPercentageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -76,7 +110,21 @@ public sealed class RadialGauge : Control
         double target = Math.Clamp((double)e.NewValue, 0.0, 100.0);
         double current = gauge.AnimatedPercentage;
 
-        // Avoid waking the 60fps animation engine for tiny <0.4% idle noise
+        if (!gauge._hasAnimatedInitial && target > 0.2)
+        {
+            gauge._hasAnimatedInitial = true;
+            var introAnim = new DoubleAnimation
+            {
+                From = 0.0,
+                To = target,
+                Duration = TimeSpan.FromMilliseconds(620),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            gauge.BeginAnimation(AnimatedPercentageProperty, introAnim, HandoffBehavior.SnapshotAndReplace);
+            return;
+        }
+
+        // Avoid waking the animation engine for tiny <0.4% idle noise
         if (Math.Abs(target - current) < 0.4)
         {
             gauge.BeginAnimation(AnimatedPercentageProperty, null);
@@ -87,11 +135,39 @@ public sealed class RadialGauge : Control
         var anim = new DoubleAnimation
         {
             To = target,
-            Duration = TimeSpan.FromMilliseconds(360),
+            Duration = TimeSpan.FromMilliseconds(380),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
 
         gauge.BeginAnimation(AnimatedPercentageProperty, anim, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private static void OnIsCleaningChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not RadialGauge gauge)
+        {
+            return;
+        }
+
+        bool cleaning = (bool)e.NewValue;
+        if (cleaning)
+        {
+            var pulseAnim = new DoubleAnimation
+            {
+                From = 0.0,
+                To = 1.0,
+                Duration = TimeSpan.FromMilliseconds(650),
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            };
+            gauge.BeginAnimation(CleanPulseProperty, pulseAnim, HandoffBehavior.SnapshotAndReplace);
+        }
+        else
+        {
+            gauge.BeginAnimation(CleanPulseProperty, null);
+            gauge.CleanPulse = 0.0;
+        }
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -112,8 +188,17 @@ public sealed class RadialGauge : Control
         var trackGeometry = CreateArcGeometry(center, radius, StartAngleDeg, TotalSweepDeg);
         dc.DrawGeometry(null, TrackPen, trackGeometry);
 
-        // Subtle inner technical ring
-        dc.DrawEllipse(null, InnerGuidePen, center, radius - thickness * 0.95, radius - thickness * 0.95);
+        // Subtle inner technical ring (pulses during cleanup)
+        if (IsCleaning)
+        {
+            byte pulseAlpha = (byte)(35 + CleanPulse * 95);
+            var pulseRingPen = CreateFrozenPen(Color.FromArgb(pulseAlpha, 239, 35, 35), 1.5 + CleanPulse * 1.2);
+            dc.DrawEllipse(null, pulseRingPen, center, radius - thickness * 0.95, radius - thickness * 0.95);
+        }
+        else
+        {
+            dc.DrawEllipse(null, InnerGuidePen, center, radius - thickness * 0.95, radius - thickness * 0.95);
+        }
 
         double pct = Math.Clamp(AnimatedPercentage, 0.0, 100.0);
         if (pct <= 0.2)
@@ -129,9 +214,10 @@ public sealed class RadialGauge : Control
             ? Color.FromRgb(239, 35, 35)
             : ThermalColorHelper.GetMediaColor(pct);
 
-        // Crisp subtle ambient glow behind the active arc
-        var glowColor = Color.FromArgb(42, activeColor.R, activeColor.G, activeColor.B);
-        var glowPen = CreateFrozenPen(glowColor, thickness + 8.0);
+        // Crisp subtle ambient glow behind the active arc (intensifies smoothly while cleaning)
+        byte glowAlpha = IsCleaning ? (byte)(45 + CleanPulse * 55) : (byte)42;
+        double glowWidth = IsCleaning ? thickness + 8.0 + CleanPulse * 5.0 : thickness + 8.0;
+        var glowPen = CreateFrozenPen(Color.FromArgb(glowAlpha, activeColor.R, activeColor.G, activeColor.B), glowWidth);
         dc.DrawGeometry(null, glowPen, activeGeometry);
 
         // Smooth directional tonal arc from slightly cooler start to live thermal tip color
