@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="FreshYourRAM.Tests/FreshYourRAM.Tests.csproj" />
+  <Project Path="FreshYourRAM/FreshYourRAM.csproj" />
+</Solution>

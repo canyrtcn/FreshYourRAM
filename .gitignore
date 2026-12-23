@@ -1,0 +1,17 @@
+# Build outputs
+bin/
+obj/
+dist/
+publish/
+
+# IDE & user-specific files
+.vs/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+*.tmp
+*.log
+
+# Local settings & runtime artifacts
+settings.json
