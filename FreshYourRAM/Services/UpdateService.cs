@@ -36,8 +36,28 @@ public sealed class UpdateService
     public const string RepoName = "FreshYourRAM";
     public const string LatestReleaseApiUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";
     public const string ReleasesPageUrl = $"https://github.com/{RepoOwner}/{RepoName}/releases";
+    private const long MaxUpdateDownloadBytes = 150L * 1024 * 1024;
 
     private static readonly HttpClient Http = CreateHttpClient();
+
+    public static bool IsTrustedGitHubUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string host = uri.Host;
+        return host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static Version CurrentVersion
     {
@@ -97,7 +117,8 @@ public sealed class UpdateService
     public static UpdateCheckResult ParseReleaseJson(JsonElement root, Version currentVersion, bool preferStandaloneAsset)
     {
         string tag = root.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? string.Empty).Trim() : string.Empty;
-        string htmlUrl = root.TryGetProperty("html_url", out var urlProp) ? (urlProp.GetString() ?? ReleasesPageUrl) : ReleasesPageUrl;
+        string rawHtmlUrl = root.TryGetProperty("html_url", out var urlProp) ? (urlProp.GetString() ?? ReleasesPageUrl) : ReleasesPageUrl;
+        string htmlUrl = IsTrustedGitHubUrl(rawHtmlUrl) ? rawHtmlUrl : ReleasesPageUrl;
         string body = root.TryGetProperty("body", out var bodyProp) ? (bodyProp.GetString() ?? string.Empty) : string.Empty;
 
         if (!TryParseSemanticVersion(tag, out var latestVersion))
@@ -122,7 +143,7 @@ public sealed class UpdateService
             {
                 string name = asset.TryGetProperty("name", out var n) ? (n.GetString() ?? string.Empty) : string.Empty;
                 string dlUrl = asset.TryGetProperty("browser_download_url", out var u) ? (u.GetString() ?? string.Empty) : string.Empty;
-                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(dlUrl))
+                if (string.IsNullOrWhiteSpace(name) || !IsTrustedGitHubUrl(dlUrl))
                 {
                     continue;
                 }
@@ -262,18 +283,20 @@ public sealed class UpdateService
         IProgress<int>? progress = null,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(update.AssetDownloadUrl) || string.IsNullOrWhiteSpace(update.AssetFileName))
+        if (!IsTrustedGitHubUrl(update.AssetDownloadUrl) || string.IsNullOrWhiteSpace(update.AssetFileName))
         {
-            return (false, "No downloadable executable asset found in release.");
+            return (false, "No trusted GitHub executable asset found in release.");
         }
 
         string? currentExePath = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(currentExePath) || !currentExePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(currentExePath)
+            || !currentExePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            || currentExePath.IndexOfAny(['"', '\r', '\n']) >= 0)
         {
-            return (false, "Unable to resolve current executable path.");
+            return (false, "Unable to resolve a safe executable path.");
         }
 
-        string stagingDir = Path.Combine(Path.GetTempPath(), "FreshYourRAM_Update");
+        string stagingDir = Path.Combine(Path.GetTempPath(), $"FreshYourRAM_Update_{Guid.NewGuid():N}");
         Directory.CreateDirectory(stagingDir);
         string stagedExePath = Path.Combine(stagingDir, "FreshYourRAM_new.exe");
 
@@ -283,6 +306,10 @@ public sealed class UpdateService
             {
                 resp.EnsureSuccessStatusCode();
                 long? totalBytes = resp.Content.Headers.ContentLength;
+                if (totalBytes is > MaxUpdateDownloadBytes)
+                {
+                    return (false, "Update package exceeds maximum allowed size.");
+                }
 
                 await using var netStream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 await using var fileStream = File.Create(stagedExePath);
@@ -292,8 +319,15 @@ public sealed class UpdateService
                 int read;
                 while ((read = await netStream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                 {
-                    await fileStream.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                     downloaded += read;
+                    if (downloaded > MaxUpdateDownloadBytes)
+                    {
+                        fileStream.Close();
+                        File.Delete(stagedExePath);
+                        return (false, "Update package exceeds maximum allowed size.");
+                    }
+
+                    await fileStream.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                     if (totalBytes is > 0)
                     {
                         int pct = (int)Math.Clamp(downloaded * 100 / totalBytes.Value, 0, 100);
@@ -309,7 +343,7 @@ public sealed class UpdateService
             }
 
             // Optional SHA-256 verification if SHA256SUMS.txt is published in the release
-            if (!string.IsNullOrWhiteSpace(update.ChecksumsDownloadUrl))
+            if (IsTrustedGitHubUrl(update.ChecksumsDownloadUrl))
             {
                 string sumsText = await Http.GetStringAsync(update.ChecksumsDownloadUrl, ct).ConfigureAwait(false);
                 string? expectedHash = ExtractExpectedSha256(sumsText, update.AssetFileName);
@@ -330,11 +364,14 @@ public sealed class UpdateService
             // Launch safe detached swap script that waits for our PID to exit, swaps the exe, and relaunches
             string updaterScript = Path.Combine(stagingDir, "apply_update.cmd");
             int pid = Environment.ProcessId;
+            string escapedTarget = currentExePath.Replace("%", "%%");
+            string escapedSource = stagedExePath.Replace("%", "%%");
+            string escapedDir = stagingDir.Replace("%", "%%");
             string scriptContent = $"""
                 @echo off
                 setlocal
-                set "TARGET={currentExePath}"
-                set "SOURCE={stagedExePath}"
+                set "TARGET={escapedTarget}"
+                set "SOURCE={escapedSource}"
                 :waitloop
                 tasklist /FI "PID eq {pid}" 2>NUL | find /I "{pid}" >NUL
                 if not errorlevel 1 (
@@ -345,7 +382,7 @@ public sealed class UpdateService
                 if errorlevel 1 exit /b 1
                 start "" "%TARGET%"
                 del /F /Q "%SOURCE%" >NUL 2>&1
-                del /F /Q "%~f0" >NUL 2>&1
+                rd /S /Q "{escapedDir}" >NUL 2>&1
                 """;
 
             await File.WriteAllTextAsync(updaterScript, scriptContent, ct).ConfigureAwait(false);

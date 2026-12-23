@@ -209,15 +209,19 @@ public sealed class MemorySafetyAndServiceTests
           "assets": [
             {
               "name": "FreshYourRAM-v1.1.0-win-x64.exe",
-              "browser_download_url": "https://example.invalid/light.exe"
+              "browser_download_url": "https://github.com/canyrtcn/FreshYourRAM/releases/download/v1.1.0/FreshYourRAM-v1.1.0-win-x64.exe"
             },
             {
               "name": "FreshYourRAM-v1.1.0-win-x64-standalone.exe",
-              "browser_download_url": "https://example.invalid/standalone.exe"
+              "browser_download_url": "https://objects.githubusercontent.com/FreshYourRAM-v1.1.0-win-x64-standalone.exe"
             },
             {
               "name": "SHA256SUMS.txt",
-              "browser_download_url": "https://example.invalid/SHA256SUMS.txt"
+              "browser_download_url": "https://github.com/canyrtcn/FreshYourRAM/releases/download/v1.1.0/SHA256SUMS.txt"
+            },
+            {
+              "name": "malicious.exe",
+              "browser_download_url": "http://evil.example/malicious.exe"
             }
           ]
         }
@@ -227,13 +231,19 @@ public sealed class MemorySafetyAndServiceTests
         var lightRes = UpdateService.ParseReleaseJson(doc.RootElement, new Version(1, 0, 0), preferStandaloneAsset: false);
         Assert.Equal(UpdateStatus.UpdateAvailable, lightRes.Status);
         Assert.Equal("FreshYourRAM-v1.1.0-win-x64.exe", lightRes.AssetFileName);
-        Assert.Equal("https://example.invalid/SHA256SUMS.txt", lightRes.ChecksumsDownloadUrl);
+        Assert.Equal("https://github.com/canyrtcn/FreshYourRAM/releases/download/v1.1.0/SHA256SUMS.txt", lightRes.ChecksumsDownloadUrl);
 
         var standaloneRes = UpdateService.ParseReleaseJson(doc.RootElement, new Version(1, 0, 0), preferStandaloneAsset: true);
         Assert.Equal("FreshYourRAM-v1.1.0-win-x64-standalone.exe", standaloneRes.AssetFileName);
 
         var upToDateRes = UpdateService.ParseReleaseJson(doc.RootElement, new Version(1, 1, 0), preferStandaloneAsset: false);
         Assert.Equal(UpdateStatus.UpToDate, upToDateRes.Status);
+
+        Assert.True(UpdateService.IsTrustedGitHubUrl("https://github.com/canyrtcn/FreshYourRAM"));
+        Assert.True(UpdateService.IsTrustedGitHubUrl("https://objects.githubusercontent.com/file.exe"));
+        Assert.False(UpdateService.IsTrustedGitHubUrl("http://github.com/canyrtcn/FreshYourRAM"));
+        Assert.False(UpdateService.IsTrustedGitHubUrl("https://evil-github.com/file.exe"));
+        Assert.False(UpdateService.IsTrustedGitHubUrl("file:///C:/Windows/System32/cmd.exe"));
     }
 
     [Fact]

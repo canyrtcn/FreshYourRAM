@@ -940,6 +940,11 @@ public partial class MainWindow : Window
 
     private static void OpenUrl(string url)
     {
+        if (!UpdateService.IsTrustedGitHubUrl(url))
+        {
+            return;
+        }
+
         try
         {
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });

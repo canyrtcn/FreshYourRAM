@@ -17,6 +17,7 @@
     <Description>Lightweight, modern, non-disruptive Windows RAM optimizer</Description>
     <Copyright>Copyright (c) 2026 canyrtcn</Copyright>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Deterministic>true</Deterministic>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
