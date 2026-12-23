@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Windows.Forms;
+using FreshYourRAM.Controls;
 using FreshYourRAM.Models;
 using FreshYourRAM.Native;
 
@@ -40,15 +41,15 @@ public sealed class TrayIconService : IDisposable
         {
             Renderer = new ToolStripProfessionalRenderer(new DarkTrayColorTable()),
             ShowImageMargin = false,
-            BackColor = Color.FromArgb(24, 26, 31),
-            ForeColor = Color.FromArgb(236, 238, 242),
+            BackColor = Color.FromArgb(20, 15, 15),
+            ForeColor = Color.FromArgb(245, 245, 245),
             Font = _regularFont
         };
 
         _openItem = new ToolStripMenuItem(LocalizationService.TrayOpen)
         {
             Font = _boldFont,
-            ForeColor = Color.FromArgb(132, 174, 255)
+            ForeColor = Color.FromArgb(255, 69, 58)
         };
         _openItem.Click += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
 
@@ -63,7 +64,7 @@ public sealed class TrayIconService : IDisposable
 
         _exitItem = new ToolStripMenuItem(LocalizationService.TrayExit)
         {
-            ForeColor = Color.FromArgb(220, 86, 103)
+            ForeColor = Color.FromArgb(255, 59, 48)
         };
         _exitItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
@@ -166,12 +167,7 @@ public sealed class TrayIconService : IDisposable
 
     private static Icon RenderPercentIcon(int percent)
     {
-        Color accent = percent switch
-        {
-            >= 83 => Color.FromArgb(220, 86, 103), // Muted Crimson
-            >= 65 => Color.FromArgb(224, 159, 62), // Warm Ochre
-            _ => Color.FromArgb(79, 134, 247)      // Steel Cobalt
-        };
+        Color accent = ThermalColorHelper.GetDrawingColor(percent);
 
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
@@ -180,15 +176,15 @@ public sealed class TrayIconService : IDisposable
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             g.Clear(Color.Transparent);
 
-            using var bgBrush = new SolidBrush(Color.FromArgb(245, 22, 24, 30));
-            using var borderPen = new Pen(accent, 2.0f);
-            using var path = CreateRoundedRect(new RectangleF(1.5f, 1.5f, 29f, 29f), 6.5f);
+            using var bgBrush = new SolidBrush(Color.FromArgb(248, 16, 12, 12));
+            using var borderPen = new Pen(accent, 2.1f);
+            using var path = CreateRoundedRect(new RectangleF(1.5f, 1.5f, 29f, 29f), 6.0f);
             g.FillPath(bgBrush, path);
             g.DrawPath(borderPen, path);
 
             string text = percent.ToString();
             using var font = new Font("Segoe UI", text.Length >= 2 ? 12.5f : 14f, FontStyle.Bold, GraphicsUnit.Pixel);
-            using var textBrush = new SolidBrush(Color.FromArgb(242, 244, 248));
+            using var textBrush = new SolidBrush(Color.FromArgb(250, 250, 250));
             var sf = new StringFormat
             {
                 Alignment = StringAlignment.Center,
@@ -238,11 +234,11 @@ public sealed class TrayIconService : IDisposable
 
     private sealed class DarkTrayColorTable : ProfessionalColorTable
     {
-        public override Color MenuBorder => Color.FromArgb(44, 48, 58);
-        public override Color MenuItemBorder => Color.FromArgb(79, 134, 247);
-        public override Color MenuItemSelected => Color.FromArgb(35, 39, 48);
-        public override Color ToolStripDropDownBackground => Color.FromArgb(24, 26, 31);
-        public override Color SeparatorDark => Color.FromArgb(42, 46, 54);
-        public override Color SeparatorLight => Color.FromArgb(42, 46, 54);
+        public override Color MenuBorder => Color.FromArgb(62, 32, 32);
+        public override Color MenuItemBorder => Color.FromArgb(220, 28, 28);
+        public override Color MenuItemSelected => Color.FromArgb(44, 22, 22);
+        public override Color ToolStripDropDownBackground => Color.FromArgb(20, 15, 15);
+        public override Color SeparatorDark => Color.FromArgb(48, 26, 26);
+        public override Color SeparatorLight => Color.FromArgb(48, 26, 26);
     }
 }

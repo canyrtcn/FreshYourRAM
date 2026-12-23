@@ -22,8 +22,8 @@ public static class WindowBackdropHelper
         int cornerPref = NativeMethods.DwmwcpRound;
         _ = NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DwmwaWindowCornerPreference, ref cornerPref, sizeof(int));
 
-        // Subtle matte neutral border (#272A32 in COLORREF BGR: 0x00322A27)
-        int borderColor = 0x00322A27;
+        // Sharp dark gamer-red chassis border (#3B1818 in COLORREF BGR: 0x0018183B)
+        int borderColor = 0x0018183B;
         _ = NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DwmwaBorderColor, ref borderColor, sizeof(int));
 
         // Try Mica backdrop on Windows 11 22H2+ (silently ignored on older builds)

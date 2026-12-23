@@ -9,8 +9,8 @@ public sealed class SparklineGraph : Control
     private readonly List<double> _points = new(64);
     private const int MaxSamples = 60;
 
-    private static readonly Pen MidGuidePen = CreateFrozenPen(Color.FromArgb(14, 255, 255, 255), 1.0, dashed: false);
-    private static readonly Pen ThresholdPen = CreateFrozenPen(Color.FromArgb(85, 224, 159, 62), 1.0, dashed: true);
+    private static readonly Pen MidGuidePen = CreateFrozenPen(Color.FromArgb(16, 255, 255, 255), 1.0, dashed: false);
+    private static readonly Pen ThresholdPen = CreateFrozenPen(Color.FromArgb(100, 229, 26, 26), 1.0, dashed: true);
 
     public static readonly DependencyProperty ThresholdPercentProperty =
         DependencyProperty.Register(
@@ -84,12 +84,7 @@ public sealed class SparklineGraph : Control
         }
 
         double latest = _points[^1];
-        Color strokeColor = latest switch
-        {
-            >= 83.0 => Color.FromRgb(220, 86, 103),
-            >= 65.0 => Color.FromRgb(224, 159, 62),
-            _ => Color.FromRgb(79, 134, 247)
-        };
+        Color strokeColor = ThermalColorHelper.GetMediaColor(latest);
 
         var coords = new Point[_points.Count];
         double stepX = w / (MaxSamples - 1);

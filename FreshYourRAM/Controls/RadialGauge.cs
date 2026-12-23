@@ -10,13 +10,9 @@ public sealed class RadialGauge : Control
     private const double StartAngleDeg = 135.0;
     private const double TotalSweepDeg = 270.0;
 
-    private static readonly Pen TrackPen = CreateFrozenPen(Color.FromArgb(24, 255, 255, 255), 12.0);
-    private static readonly Pen InnerGuidePen = CreateFrozenPen(Color.FromArgb(14, 155, 162, 178), 1.0);
-    private static readonly Pen NormalArcPen = CreateFrozenPen(Color.FromRgb(79, 134, 247), 12.0);
-    private static readonly Pen MediumArcPen = CreateFrozenPen(Color.FromRgb(224, 159, 62), 12.0);
-    private static readonly Pen HighArcPen = CreateFrozenPen(Color.FromRgb(220, 86, 103), 12.0);
-    private static readonly Pen CleaningArcPen = CreateFrozenPen(Color.FromRgb(132, 174, 255), 12.0);
-    private static readonly SolidColorBrush TipDotBrush = CreateFrozenBrush(Color.FromArgb(235, 245, 247, 252));
+    private static readonly Pen TrackPen = CreateFrozenPen(Color.FromArgb(28, 255, 255, 255), 12.5);
+    private static readonly Pen InnerGuidePen = CreateFrozenPen(Color.FromArgb(18, 229, 26, 26), 1.0);
+    private static readonly SolidColorBrush TipDotBrush = CreateFrozenBrush(Color.FromArgb(245, 255, 255, 255));
 
     public static readonly DependencyProperty PercentageProperty =
         DependencyProperty.Register(
@@ -44,7 +40,7 @@ public sealed class RadialGauge : Control
             nameof(StrokeThickness),
             typeof(double),
             typeof(RadialGauge),
-            new FrameworkPropertyMetadata(12.0, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(12.5, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public double Percentage
     {
@@ -109,14 +105,14 @@ public sealed class RadialGauge : Control
         }
 
         double thickness = StrokeThickness;
-        double radius = (size - thickness - 12) / 2.0;
+        double radius = (size - thickness - 14) / 2.0;
         var center = new Point(ActualWidth / 2.0, ActualHeight / 2.0);
 
         // Background track arc
         var trackGeometry = CreateArcGeometry(center, radius, StartAngleDeg, TotalSweepDeg);
         dc.DrawGeometry(null, TrackPen, trackGeometry);
 
-        // Subtle crisp inner guide ring
+        // Subtle inner technical ring
         dc.DrawEllipse(null, InnerGuidePen, center, radius - thickness * 0.95, radius - thickness * 0.95);
 
         double pct = Math.Clamp(AnimatedPercentage, 0.0, 100.0);
@@ -128,19 +124,34 @@ public sealed class RadialGauge : Control
         double sweep = TotalSweepDeg * (pct / 100.0);
         var activeGeometry = CreateArcGeometry(center, radius, StartAngleDeg, sweep);
 
-        Pen activePen = IsCleaning
-            ? CleaningArcPen
-            : pct >= 83.0
-                ? HighArcPen
-                : pct >= 65.0
-                    ? MediumArcPen
-                    : NormalArcPen;
+        // Dynamic thermal color: smooth Green -> Yellow -> Orange -> Blazing Crimson Red
+        Color activeColor = IsCleaning
+            ? Color.FromRgb(239, 35, 35)
+            : ThermalColorHelper.GetMediaColor(pct);
 
+        // Crisp subtle ambient glow behind the active arc
+        var glowColor = Color.FromArgb(42, activeColor.R, activeColor.G, activeColor.B);
+        var glowPen = CreateFrozenPen(glowColor, thickness + 8.0);
+        dc.DrawGeometry(null, glowPen, activeGeometry);
+
+        // Smooth directional tonal arc from slightly cooler start to live thermal tip color
+        Color startColor = IsCleaning
+            ? Color.FromRgb(255, 92, 51)
+            : ThermalColorHelper.GetMediaColor(Math.Max(0.0, pct - 22.0));
+
+        var arcBrush = new LinearGradientBrush(startColor, activeColor, new Point(0, 1), new Point(1, 0));
+        arcBrush.Freeze();
+        var activePen = new Pen(arcBrush, thickness)
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round
+        };
+        activePen.Freeze();
         dc.DrawGeometry(null, activePen, activeGeometry);
 
-        // Subtle crisp endpoint dot
+        // Sharp luminous tip marker
         var tipPoint = PointOnCircle(center, radius, StartAngleDeg + sweep);
-        dc.DrawEllipse(TipDotBrush, null, tipPoint, thickness * 0.2, thickness * 0.2);
+        dc.DrawEllipse(TipDotBrush, null, tipPoint, thickness * 0.21, thickness * 0.21);
     }
 
     private static Pen CreateFrozenPen(Color color, double thickness)

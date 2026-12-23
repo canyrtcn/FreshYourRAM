@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using FreshYourRAM.Controls;
 using FreshYourRAM.Models;
 using FreshYourRAM.Native;
 using FreshYourRAM.Services;
@@ -23,13 +24,17 @@ public partial class MainWindow : Window
     private readonly ForegroundMonitorService _foregroundMonitor;
     private readonly AutoCleanService _autoCleanService;
     private readonly TrayIconService _trayIconService;
+    private readonly UpdateService _updateService = new();
 
     private readonly DispatcherTimer _monitorTimer;
     private List<ProcessGroupInfo> _allProcesses = [];
     private ForegroundState? _lastForegroundState;
     private MemorySnapshot? _lastSnapshot;
+    private UpdateCheckResult? _availableUpdate;
+    private int _lastHeatPercentBucket = -1;
     private bool _isLoadingSettings;
     private bool _isCleaning;
+    private bool _isCheckingUpdate;
     private bool _allowClose;
     private int _tickCount;
 
@@ -59,11 +64,13 @@ public partial class MainWindow : Window
             PollOnceAndUpdateUi();
             UpdateIdleStatusBanner();
 
-            // Compact cold startup pages once the UI has rendered
+            // Compact cold startup pages once the UI has rendered, then run a quiet update check
             _ = Task.Run(async () =>
             {
                 await Task.Delay(1800);
                 _memoryService.TrimSelfMemory();
+                await Task.Delay(4500);
+                await SilentStartupUpdateCheckAsync();
             });
         };
 
@@ -188,6 +195,25 @@ public partial class MainWindow : Window
         LicenseButtonLabel.Text = LocalizationService.AboutLicenseLabel;
         LicenseButton.ToolTip = LocalizationService.AboutLicenseTooltip;
         GitHubButton.ToolTip = LocalizationService.AboutGithubTooltip;
+        AppsEmptyStateText.Text = LocalizationService.AppsEmptySearch;
+        VersionTitleText.Text = $"FreshYourRAM {UpdateService.CurrentVersionTag}";
+
+        if (!_isCheckingUpdate)
+        {
+            if (_availableUpdate?.Status == UpdateStatus.UpdateAvailable)
+            {
+                CheckUpdatesLabel.Text = LocalizationService.UpdateInstallButton;
+                UpdateStatusText.Text = LocalizationService.UpdateAvailable(_availableUpdate.LatestTag ?? "");
+            }
+            else
+            {
+                CheckUpdatesLabel.Text = LocalizationService.CheckUpdatesButton;
+                if (string.IsNullOrWhiteSpace(UpdateStatusText.Text) || UpdateStatusText.Text == "GitHub Releases")
+                {
+                    UpdateStatusText.Text = LocalizationService.UpdateUpToDate(UpdateService.CurrentVersionTag);
+                }
+            }
+        }
 
         // Refresh dynamic values & tray strings
         int thVal = (int)Math.Round(ThresholdSlider.Value);
@@ -316,6 +342,25 @@ public partial class MainWindow : Window
         RamUsedTotalText.Text = $"{MemorySnapshot.FormatGigabytes(snapshot.UsedPhysicalBytes)} / {MemorySnapshot.FormatGigabytes(snapshot.TotalPhysicalBytes)}";
         RamAvailablePillText.Text = $"{MemorySnapshot.FormatGigabytes(snapshot.AvailablePhysicalBytes)} {LocalizationService.AvailableSuffix}";
 
+        // Sync dynamic thermal color across available pill & in-use indicator dot (cached per integer % to avoid per-tick allocations)
+        int heatBucket = (int)Math.Round(snapshot.LoadPercent);
+        if (heatBucket != _lastHeatPercentBucket)
+        {
+            _lastHeatPercentBucket = heatBucket;
+            var heatColor = ThermalColorHelper.GetMediaColor(snapshot.LoadPercent);
+            var heatBrush = new SolidColorBrush(heatColor);
+            heatBrush.Freeze();
+            var heatBorderBrush = new SolidColorBrush(Color.FromArgb(115, heatColor.R, heatColor.G, heatColor.B));
+            heatBorderBrush.Freeze();
+            var heatBgBrush = new SolidColorBrush(Color.FromArgb(28, heatColor.R, heatColor.G, heatColor.B));
+            heatBgBrush.Freeze();
+
+            RamAvailablePillBorder.BorderBrush = heatBorderBrush;
+            RamAvailablePillBorder.Background = heatBgBrush;
+            RamAvailablePillText.Foreground = heatBrush;
+            StatUsedDot.Fill = heatBrush;
+        }
+
         StatUsedText.Text = MemorySnapshot.FormatGigabytes(snapshot.UsedPhysicalBytes);
         StatCacheText.Text = MemorySnapshot.FormatGigabytes(snapshot.CacheDisplayBytes);
         StatAvailText.Text = MemorySnapshot.FormatGigabytes(snapshot.AvailablePhysicalBytes);
@@ -375,8 +420,8 @@ public partial class MainWindow : Window
         FeedbackBannerText.Text = message;
         if (isHighlight)
         {
-            FeedbackBanner.Background = new SolidColorBrush(Color.FromRgb(25, 32, 46));
-            FeedbackBanner.BorderBrush = new SolidColorBrush(Color.FromArgb(115, 79, 134, 247));
+            FeedbackBanner.Background = new SolidColorBrush(Color.FromRgb(38, 16, 16));
+            FeedbackBanner.BorderBrush = new SolidColorBrush(Color.FromArgb(135, 220, 28, 28));
             FeedbackBannerText.Foreground = (Brush)FindResource("AccentSoftBrush");
         }
         else
@@ -620,16 +665,17 @@ public partial class MainWindow : Window
         string query = AppSearchBox.Text.Trim();
         SearchPlaceholder.Visibility = string.IsNullOrEmpty(query) ? Visibility.Visible : Visibility.Collapsed;
 
-        if (string.IsNullOrEmpty(query))
-        {
-            ProcessListControl.ItemsSource = _allProcesses;
-            return;
-        }
+        var filtered = string.IsNullOrEmpty(query)
+            ? _allProcesses
+            : _allProcesses
+                .Where(p => p.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                            p.ProcessKey.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
-        ProcessListControl.ItemsSource = _allProcesses
-            .Where(p => p.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                        p.ProcessKey.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        ProcessListControl.ItemsSource = filtered;
+        AppsEmptyStateText.Visibility = filtered.Count == 0 && !string.IsNullOrEmpty(query)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void AppSearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyProcessSearchFilter();
@@ -750,17 +796,107 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task SilentStartupUpdateCheckAsync()
+    {
+        var result = await _updateService.CheckForUpdatesAsync().ConfigureAwait(false);
+        if (result.Status == UpdateStatus.UpdateAvailable)
+        {
+            _availableUpdate = result;
+            Dispatcher.Invoke(() =>
+            {
+                CheckUpdatesLabel.Text = LocalizationService.UpdateInstallButton;
+                UpdateStatusText.Text = LocalizationService.UpdateAvailable(result.LatestTag ?? "");
+                UpdateStatusText.Foreground = (Brush)FindResource("AccentSoftBrush");
+                SetFeedbackBanner(LocalizationService.UpdateAvailable(result.LatestTag ?? ""), isHighlight: true);
+            });
+        }
+    }
+
+    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCheckingUpdate) return;
+        _isCheckingUpdate = true;
+        CheckUpdatesButton.IsEnabled = false;
+
+        try
+        {
+            // If an update was already discovered, download & install it cleanly
+            if (_availableUpdate?.Status == UpdateStatus.UpdateAvailable)
+            {
+                if (string.IsNullOrWhiteSpace(_availableUpdate.AssetDownloadUrl))
+                {
+                    OpenUrl(_availableUpdate.ReleaseUrl ?? UpdateService.ReleasesPageUrl);
+                    return;
+                }
+
+                var progress = new Progress<int>(pct =>
+                {
+                    UpdateStatusText.Text = LocalizationService.UpdateDownloading(pct);
+                });
+
+                UpdateStatusText.Text = LocalizationService.UpdateDownloading(0);
+                var (ok, err) = await _updateService.DownloadAndStageUpdateAsync(_availableUpdate, progress);
+                if (ok)
+                {
+                    ((App)Application.Current).ExitApplication();
+                    return;
+                }
+
+                UpdateStatusText.Text = LocalizationService.UpdateFailed(err ?? "Error");
+                OpenUrl(_availableUpdate.ReleaseUrl ?? UpdateService.ReleasesPageUrl);
+                return;
+            }
+
+            UpdateStatusText.Foreground = (Brush)FindResource("TextMutedBrush");
+            UpdateStatusText.Text = LocalizationService.CheckingUpdatesText;
+
+            var result = await _updateService.CheckForUpdatesAsync();
+            switch (result.Status)
+            {
+                case UpdateStatus.UpdateAvailable:
+                    _availableUpdate = result;
+                    UpdateStatusText.Text = LocalizationService.UpdateAvailable(result.LatestTag ?? "");
+                    UpdateStatusText.Foreground = (Brush)FindResource("AccentSoftBrush");
+                    CheckUpdatesLabel.Text = LocalizationService.UpdateInstallButton;
+                    break;
+
+                case UpdateStatus.UpToDate:
+                    _availableUpdate = null;
+                    UpdateStatusText.Text = LocalizationService.UpdateUpToDate(UpdateService.CurrentVersionTag);
+                    CheckUpdatesLabel.Text = LocalizationService.CheckUpdatesButton;
+                    break;
+
+                case UpdateStatus.NoPublicRelease:
+                    _availableUpdate = null;
+                    UpdateStatusText.Text = LocalizationService.UpdateNoPublicRelease;
+                    break;
+
+                default:
+                    _availableUpdate = null;
+                    UpdateStatusText.Text = LocalizationService.UpdateFailed(result.ErrorMessage ?? "Network error");
+                    break;
+            }
+        }
+        finally
+        {
+            _isCheckingUpdate = false;
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
     private void LicenseButton_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new LicenseDialog { Owner = this };
         dialog.ShowDialog();
     }
 
-    private void GitHubButton_Click(object sender, RoutedEventArgs e)
+    private void GitHubButton_Click(object sender, RoutedEventArgs e) => OpenUrl(GitHubProfileUrl);
+
+    private static void OpenUrl(string url)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(GitHubProfileUrl) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch
         {

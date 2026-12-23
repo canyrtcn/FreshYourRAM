@@ -137,12 +137,34 @@ public static class LocalizationService
     public static string SectionStatsTitle => Pick("Total Reclaimed", "Toplam Kazanım");
     public static string ExitAppButton => Pick("Exit", "Çıkış");
 
-    // About & License
+    // About & License & Updates
     public static string AboutLicenseLabel => Pick("MIT License", "MIT Lisansı");
     public static string AboutLicenseTooltip => Pick("View MIT License", "MIT Lisansını görüntüle");
     public static string AboutGithubTooltip => Pick("Open GitHub profile (canyrtcn)", "GitHub profilini aç (canyrtcn)");
     public static string LicenseDialogTitle => Pick("MIT License — FreshYourRAM", "MIT Lisansı — FreshYourRAM");
     public static string CloseDialogButton => Pick("Close", "Kapat");
+
+    public static string CheckUpdatesButton => Pick("Check Updates", "Güncelleme Kontrol");
+    public static string CheckingUpdatesText => Pick("Checking GitHub releases...", "GitHub sürümleri kontrol ediliyor...");
+    public static string UpdateUpToDate(string ver) => IsTurkish
+        ? $"Güncel sürüm kullanıyorsun ({ver})."
+        : $"You're up to date ({ver}).";
+    public static string UpdateAvailable(string ver) => IsTurkish
+        ? $"Yeni sürüm hazır: {ver}"
+        : $"New version available: {ver}";
+    public static string UpdateInstallButton => Pick("Install Update", "Güncellemeyi Kur");
+    public static string UpdateDownloading(int pct) => IsTurkish
+        ? $"İndiriliyor... %{pct}"
+        : $"Downloading... {pct}%";
+    public static string UpdateNoPublicRelease => Pick(
+        "No public releases found yet.",
+        "Henüz herkese açık sürüm bulunamadı.");
+    public static string UpdateFailed(string detail) => IsTurkish
+        ? $"Güncelleme kontrolü başarısız: {detail}"
+        : $"Update check failed: {detail}";
+    public static string AppsEmptySearch => Pick(
+        "No running applications match your filter.",
+        "Aramanla eşleşen çalışan uygulama bulunamadı.");
 
     // Tray Menu
     public static string TrayOpen => Pick("Open FreshYourRAM", "FreshYourRAM'ı Aç");

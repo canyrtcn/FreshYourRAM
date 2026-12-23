@@ -1,4 +1,6 @@
 using System.IO;
+using System.Text.Json;
+using FreshYourRAM.Controls;
 using FreshYourRAM.Models;
 using FreshYourRAM.Services;
 using Xunit;
@@ -186,5 +188,75 @@ public sealed class MemorySafetyAndServiceTests
         Assert.Equal("256.0 MB", MemorySnapshot.FormatBytes(256UL * 1024 * 1024));
         Assert.Equal("256 MB", MemorySnapshot.FormatBytes(256UL * 1024 * 1024, decimals: 0));
         Assert.Equal("2.50 GB", MemorySnapshot.FormatBytes((ulong)(2.5 * 1024 * 1024 * 1024)));
+    }
+
+    [Fact]
+    public void UpdateService_ParsesSemanticVersionsAndSelectsMatchingAsset()
+    {
+        Assert.True(UpdateService.TryParseSemanticVersion("v1.2.3", out var v123));
+        Assert.Equal(new Version(1, 2, 3), v123);
+
+        Assert.True(UpdateService.TryParseSemanticVersion("2.0.0-beta.1", out var v200));
+        Assert.Equal(new Version(2, 0, 0), v200);
+
+        Assert.False(UpdateService.TryParseSemanticVersion("not-a-version", out _));
+
+        const string sampleJson = """
+        {
+          "tag_name": "v1.1.0",
+          "html_url": "https://github.com/canyrtcn/FreshYourRAM/releases/tag/v1.1.0",
+          "body": "Performance improvements",
+          "assets": [
+            {
+              "name": "FreshYourRAM-v1.1.0-win-x64.exe",
+              "browser_download_url": "https://example.invalid/light.exe"
+            },
+            {
+              "name": "FreshYourRAM-v1.1.0-win-x64-standalone.exe",
+              "browser_download_url": "https://example.invalid/standalone.exe"
+            },
+            {
+              "name": "SHA256SUMS.txt",
+              "browser_download_url": "https://example.invalid/SHA256SUMS.txt"
+            }
+          ]
+        }
+        """;
+
+        using var doc = JsonDocument.Parse(sampleJson);
+        var lightRes = UpdateService.ParseReleaseJson(doc.RootElement, new Version(1, 0, 0), preferStandaloneAsset: false);
+        Assert.Equal(UpdateStatus.UpdateAvailable, lightRes.Status);
+        Assert.Equal("FreshYourRAM-v1.1.0-win-x64.exe", lightRes.AssetFileName);
+        Assert.Equal("https://example.invalid/SHA256SUMS.txt", lightRes.ChecksumsDownloadUrl);
+
+        var standaloneRes = UpdateService.ParseReleaseJson(doc.RootElement, new Version(1, 0, 0), preferStandaloneAsset: true);
+        Assert.Equal("FreshYourRAM-v1.1.0-win-x64-standalone.exe", standaloneRes.AssetFileName);
+
+        var upToDateRes = UpdateService.ParseReleaseJson(doc.RootElement, new Version(1, 1, 0), preferStandaloneAsset: false);
+        Assert.Equal(UpdateStatus.UpToDate, upToDateRes.Status);
+    }
+
+    [Fact]
+    public void UpdateService_ExtractsSha256ChecksumCleanly()
+    {
+        string expected = new string('a', 64);
+        string sums = $"{expected}  FreshYourRAM-v1.0.0-win-x64.exe\n{new string('b', 64)} *FreshYourRAM-v1.0.0-win-x64-standalone.exe\n";
+
+        Assert.Equal(expected, UpdateService.ExtractExpectedSha256(sums, "FreshYourRAM-v1.0.0-win-x64.exe"));
+        Assert.Equal(new string('b', 64), UpdateService.ExtractExpectedSha256(sums, "FreshYourRAM-v1.0.0-win-x64-standalone.exe"));
+        Assert.Null(UpdateService.ExtractExpectedSha256(sums, "missing.exe"));
+    }
+
+    [Fact]
+    public void ThermalColorHelper_TransitionsGreenToYellowToRed()
+    {
+        var low = ThermalColorHelper.SampleRgb(25);
+        Assert.True(low.G > low.R && low.G > low.B, "Low usage should be green");
+
+        var mid = ThermalColorHelper.SampleRgb(68);
+        Assert.True(mid.R > 200 && mid.G > 150 && mid.B < 40, "Mid-high usage should be yellow");
+
+        var high = ThermalColorHelper.SampleRgb(95);
+        Assert.True(high.R > 230 && high.G < 40 && high.B < 40, "Critical usage should be pure red");
     }
 }

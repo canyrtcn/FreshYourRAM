@@ -16,6 +16,14 @@ public partial class LicenseDialog : Window
         Title = LocalizationService.LicenseDialogTitle;
         LicenseBodyText.Text = LocalizationService.MitLicenseFullText;
         CloseFooterButton.Content = LocalizationService.CloseDialogButton;
+
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                Close();
+            }
+        };
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
